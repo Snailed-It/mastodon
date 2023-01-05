@@ -26,6 +26,7 @@ module Admin::AccountActionsHelper
         'sensitive' => 'sensitive',
         'silence' => 'silence',
         'suspend' => 'suspend',
+        'suspend_without_deletion' => 'suspend_without_deletion',
         'disable' => 'disable',
       }
 

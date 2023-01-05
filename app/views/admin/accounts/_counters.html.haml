@@ -23,7 +23,10 @@
     = link_to admin_action_logs_path(target_account_id: account.id) do
       .dashboard__counters__text
         - if account.suspended?
-          = t('admin.accounts.suspended')
+          - if @suspended_without_deletion
+            = t('admin.accounts.suspended_without_deletion')
+          - else
+            = t('admin.accounts.suspended')
         - elsif account.deleted? || (account.local? && account.user.nil?)
           = t('admin.accounts.deleted')
         - elsif account.memorial?
