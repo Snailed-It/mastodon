@@ -7,7 +7,7 @@
       %li.hint= t("admin.reports.summary.actions.#{type}_html", acct: account.pretty_acct)
       - if type == 'suspend'
         %li.hint= t('admin.reports.summary.delete_data_html', acct: account.pretty_acct)
-      - if %w(silence suspend).include?(type)
+      - if %w(silence suspend suspend_without_deletion).include?(type)
         %li.hint= t('admin.reports.summary.close_reports_html', acct: account.pretty_acct)
       - elsif report.present?
         %li= t('admin.reports.summary.close_report', id: report.id)
