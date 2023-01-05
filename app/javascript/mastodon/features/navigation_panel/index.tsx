@@ -16,7 +16,11 @@ import { Callout } from '@/mastodon/components/callout/redesign';
 import { FOCUS_TARGET } from '@/mastodon/components/navigation_focus_target';
 import { useScrollSensor } from '@/mastodon/hooks/useScrollSensor';
 import { useIdentity } from '@/mastodon/identity_context';
-import { disabledAccountId, trendsEnabled } from '@/mastodon/initial_state';
+import {
+  disabledAccountId,
+  publicTrends,
+  trendsEnabled,
+} from '@/mastodon/initial_state';
 import { transientSingleColumn } from '@/mastodon/is_mobile';
 import {
   canManageReports,
@@ -110,7 +114,8 @@ const ExpandedNavigationPanel: React.FC<NavigationPanelProps> = ({
       placement: 'bottom',
     });
 
-  const explore = trendsEnabled ? (
+  const explore =
+    trendsEnabled && (signedIn || publicTrends) ? (
     <NavigationLink to='/explore' icon={CompassIcon}>
       <FormattedMessage id='tabs_bar.explore' defaultMessage='Explore' />
     </NavigationLink>
