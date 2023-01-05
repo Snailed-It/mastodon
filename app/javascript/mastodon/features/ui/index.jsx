@@ -29,7 +29,7 @@ import { uploadCompose } from '../../actions/compose';
 import { clearHeight } from '../../actions/height_cache';
 import { fetchServer, fetchServerTranslationLanguages } from '../../actions/server';
 import { expandHomeTimeline } from '../../actions/timelines';
-import { initialState, forceSingleColumn, me, owner, singleUserMode, trendsEnabled, landingPage, localLiveFeedAccess, disableHoverCards, domain } from '../../initial_state';
+import { initialState, forceSingleColumn, me, owner, singleUserMode, trendsEnabled, publicTrends, landingPage, localLiveFeedAccess, disableHoverCards, domain } from '../../initial_state';
 
 import { minimizeComposerToggle, openNewComposer } from '@/mastodon/reducers/slices/composer';
 
@@ -173,7 +173,7 @@ class SwitchingColumnsArea extends PureComponent {
       }
     } else if (singleUserMode && owner && initialState?.accounts[owner]) {
       rootRedirect = `/@${initialState.accounts[owner].username}`;
-    } else if (trendsEnabled && landingPage === 'trends') {
+    } else if (trendsEnabled && landingPage === 'trends' && (signedIn || publicTrends)) {
       rootRedirect = '/explore';
     } else if (localLiveFeedAccess === 'public' && landingPage === 'local_feed') {
       rootRedirect = '/public/local';

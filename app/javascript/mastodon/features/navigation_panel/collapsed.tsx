@@ -28,7 +28,7 @@ import {
 } from '@/mastodon/components/menu';
 import { FOCUS_TARGET } from '@/mastodon/components/navigation_focus_target';
 import { useIdentity } from '@/mastodon/identity_context';
-import { trendsEnabled } from '@/mastodon/initial_state';
+import { publicTrends, trendsEnabled } from '@/mastodon/initial_state';
 import { openNewComposer } from '@/mastodon/reducers/slices/composer';
 import { useAppDispatch } from '@/mastodon/store';
 
@@ -156,7 +156,7 @@ export const CollapsedNavigationPanel: React.FC<{
           </IconButton>
         </li>
 
-        {trendsEnabled && (
+        {trendsEnabled && (signedIn || publicTrends) && (
           <li>
             <MiniNavigationLink
               to='/explore'
