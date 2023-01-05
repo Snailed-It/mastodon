@@ -26,7 +26,7 @@ class Admin::Accounts::ModerationActionsController < Admin::BaseController
     case action_from_params
     when 'delete', 'mark_as_sensitive'
       Admin::ModerationAction.new(shared_params).save!
-    when 'silence', 'suspend', 'none', 'disable', 'sensitive'
+    when 'silence', 'suspend', 'suspend_without_deletion', 'none', 'disable', 'sensitive'
       @account_action.save!
     else
       @warning_presets = AccountWarningPreset.all

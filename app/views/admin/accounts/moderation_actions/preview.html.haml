@@ -12,7 +12,7 @@
     %li.warning-hint= t("admin.reports.summary.actions.#{@moderation_action}_html", acct: target_acct)
     - if @moderation_action == 'suspend'
       %li.warning-hint= t('admin.reports.summary.delete_data_html', acct: target_acct)
-    - if %w(silence suspend).include?(@moderation_action)
+    - if %w(silence suspend suspend_without_deletion).include?(@moderation_action)
       %li.warning-hint= t('admin.reports.summary.close_reports_html', acct: target_acct)
     - else
       %li= t('admin.reports.summary.close_report', id: @report.id)
