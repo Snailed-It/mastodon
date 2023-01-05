@@ -144,6 +144,7 @@ class InitialStateSerializer < ActiveModel::Serializer
       custom_app_icon: app_icon_path(120),
       landing_page: Setting.landing_page,
       trends_enabled: Setting.trends,
+      trends_preview: Setting.trends_preview,
       version: instance_presenter.version,
       terms_of_service_enabled: TermsOfService.current.present?,
       local_live_feed_access: Setting.local_live_feed_access,
