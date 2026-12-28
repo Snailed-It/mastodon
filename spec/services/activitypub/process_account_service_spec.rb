@@ -952,6 +952,35 @@ RSpec.describe ActivityPub::ProcessAccountService do
     end
   end
 
+  context 'when the account is on a server that looks like an account farm' do
+    subject { described_class.new.call(payload) }
+
+    let(:payload) do
+      {
+        id: 'https://farm.example/ap/users/1',
+        preferredUsername: 'windyelk78',
+        type: 'Person',
+        inbox: 'https://farm.example/ap/users/1/inbox',
+        summary: '<p>I like quiet places and loud music.</p>',
+      }.deep_stringify_keys
+    end
+
+    before do
+      stub_webfinger!
+      allow(Admin::SuspensionWorker).to receive(:perform_async)
+      allow(SpamServerCheck).to receive(:new).with('farm.example').and_return(instance_double(SpamServerCheck, reason: 'server looks like an account farm (mastodon, closed sign-ups, 637 users, 4 posts)'))
+    end
+
+    it 'suspends the account locally and records why', :aggregate_failures do
+      account = subject
+
+      expect(account).to be_suspended
+      expect(account.suspension_origin_local?).to be true
+      expect(Admin::SuspensionWorker).to have_received(:perform_async).with(account.id)
+      expect(AccountModerationNote.find_by(target_account: account).content).to include('account farm')
+    end
+  end
+
   describe '.spam_profile_pattern' do
     around do |example|
       described_class.remove_instance_variable(:@spam_profile_pattern) if described_class.instance_variable_defined?(:@spam_profile_pattern)

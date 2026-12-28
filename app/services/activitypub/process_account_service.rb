@@ -226,20 +226,18 @@ class ActivityPub::ProcessAccountService < BaseService
     set_immediate_protocol_attributes!
     set_fetchable_key! unless @account.suspended? && @account.suspension_origin_local?
     set_immediate_attributes! unless @account.suspended?
-    suspend_if_spam_profile!
+    suspend_if_spam!
     set_fetchable_attributes! unless @only_key || @account.suspended?
 
     @account.save_with_optional_media!
-    record_spam_suspension! if @spam_profile_match
+    record_spam_suspension! if @spam_reason
   end
 
-  def suspend_if_spam_profile!
-    pattern = self.class.spam_profile_pattern
-    return if pattern.nil? || @account.suspended?
+  def suspend_if_spam!
+    return if @account.suspended?
 
-    texts = [@account.display_name, @account.note] + @account.fields.flat_map { |field| [field.name, field.value] }
-    @spam_profile_match = texts.compact.lazy.filter_map { |text| text[pattern] }.first
-    return if @spam_profile_match.nil?
+    @spam_reason = spam_profile_reason || SpamServerCheck.new(@account.domain).reason
+    return if @spam_reason.nil?
 
     # Same as an automatic suspension from a domain block: local, reversible,
     # and no deletion is scheduled
@@ -248,16 +246,21 @@ class ActivityPub::ProcessAccountService < BaseService
     @suspension_changed        = true
   end
 
+  def spam_profile_reason
+    pattern = self.class.spam_profile_pattern
+    return if pattern.nil?
+
+    texts = [@account.display_name, @account.note] + @account.fields.flat_map { |field| [field.name, field.value] }
+    match = texts.compact.lazy.filter_map { |text| text[pattern] }.first
+    "profile matched REMOTE_PROFILE_SPAM_PATTERN (\"#{match.truncate(100)}\")" if match
+  end
+
   def record_spam_suspension!
-    Rails.logger.info("Suspended #{@account.acct}: profile matched REMOTE_PROFILE_SPAM_PATTERN (#{@spam_profile_match})")
+    Rails.logger.info("Suspended #{@account.acct}: #{@spam_reason}")
 
     representative = Account.representative
     representative.action_logs.create!(action: 'suspend', target: @account)
-    AccountModerationNote.create!(
-      account: representative,
-      target_account: @account,
-      content: "Automatically suspended: profile matched REMOTE_PROFILE_SPAM_PATTERN (\"#{@spam_profile_match.truncate(100)}\")"
-    )
+    AccountModerationNote.create!(account: representative, target_account: @account, content: "Automatically suspended: #{@spam_reason}")
   end
 
   def set_immediate_protocol_attributes!

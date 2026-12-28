@@ -116,6 +116,12 @@ RSpec.configure do |config|
     example.run
   end
 
+  # Remote accounts trigger a nodeinfo lookup (SpamServerCheck); answer it
+  # with a 404 unless a spec stubs it
+  config.before do
+    stub_request(:get, %r{\Ahttps?://[^/]+/\.well-known/nodeinfo\z}).to_return(status: 404)
+  end
+
   config.before :each, type: :cli do
     stub_reset_connection_pools
   end
