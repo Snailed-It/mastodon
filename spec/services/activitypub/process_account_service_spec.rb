@@ -883,6 +883,107 @@ RSpec.describe ActivityPub::ProcessAccountService do
     end
   end
 
+  context 'when the profile matches the spam profile pattern' do
+    subject { described_class.new.call(payload) }
+
+    let(:payload) do
+      {
+        id: 'https://example.com/users/chloe',
+        preferredUsername: 'chloe',
+        type: 'Actor',
+        inbox: 'https://example.com/inbox',
+        name: 'Chloe',
+        summary: summary,
+        attachment: attachment,
+      }.deep_stringify_keys
+    end
+    let(:summary) { '<p>Talk to me here <a href="https://t.me/m/Ff9MU4y0MzAy">t.me/m/Ff9MU4y0MzAy</a></p>' }
+    let(:attachment) { [] }
+
+    before do
+      stub_webfinger!
+      allow(Admin::SuspensionWorker).to receive(:perform_async)
+    end
+
+    it 'suspends the account locally without scheduling deletion, and records why', :aggregate_failures do
+      account = subject
+
+      expect(account).to be_suspended
+      expect(account.suspension_origin_local?).to be true
+      expect(account.deletion_request).to be_nil
+      expect(Admin::SuspensionWorker).to have_received(:perform_async).with(account.id)
+      expect(Admin::ActionLog.where(account: Account.representative, action: 'suspend', target: account)).to exist
+      expect(AccountModerationNote.find_by(target_account: account).content).to include('t.me/m/')
+    end
+
+    context 'when the match is in a profile field' do
+      let(:summary) { '<p>Hello</p>' }
+      let(:attachment) { [{ type: 'PropertyValue', name: 'Chat', value: 'https://T.ME/m/abc123' }] }
+
+      it 'suspends the account' do
+        expect(subject).to be_suspended
+      end
+    end
+
+    context 'when the profile does not match' do
+      let(:summary) { '<p>Find me at <a href="https://t.me/chloe">t.me/chloe</a></p>' }
+
+      it 'does not suspend the account', :aggregate_failures do
+        expect(subject).to_not be_suspended
+        expect(Admin::SuspensionWorker).to_not have_received(:perform_async)
+        expect(AccountModerationNote.count).to eq 0
+      end
+    end
+
+    context 'when an existing account updates its profile to match' do
+      let!(:account) { Fabricate(:account, username: 'chloe', domain: 'example.com', uri: 'https://example.com/users/chloe', note: 'Hello') }
+
+      it 'suspends the existing account' do
+        expect(subject).to eq(account).and be_suspended
+      end
+    end
+
+    context 'when the check is turned off' do
+      before { allow(described_class).to receive(:spam_profile_pattern).and_return(nil) }
+
+      it 'does not suspend the account' do
+        expect(subject).to_not be_suspended
+      end
+    end
+  end
+
+  describe '.spam_profile_pattern' do
+    around do |example|
+      described_class.remove_instance_variable(:@spam_profile_pattern) if described_class.instance_variable_defined?(:@spam_profile_pattern)
+      ClimateControl.modify(REMOTE_PROFILE_SPAM_PATTERN: env_value) { example.run }
+      described_class.remove_instance_variable(:@spam_profile_pattern) if described_class.instance_variable_defined?(:@spam_profile_pattern)
+    end
+
+    context 'when the variable is not set' do
+      let(:env_value) { nil }
+
+      it 'matches Telegram t.me/m/ links, ignoring case' do
+        expect(described_class.spam_profile_pattern).to match('https://T.me/M/abc')
+      end
+    end
+
+    context 'when the variable is empty' do
+      let(:env_value) { '' }
+
+      it 'turns the check off' do
+        expect(described_class.spam_profile_pattern).to be_nil
+      end
+    end
+
+    context 'when the variable is an invalid regular expression' do
+      let(:env_value) { 'spam(' }
+
+      it 'turns the check off' do
+        expect(described_class.spam_profile_pattern).to be_nil
+      end
+    end
+  end
+
   context 'when discovering many subdomains in a short timeframe' do
     subject do
       8.times do |i|

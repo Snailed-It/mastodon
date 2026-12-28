@@ -18,6 +18,19 @@ class ActivityPub::ProcessAccountService < BaseService
 
   class Error < StandardError; end
 
+  # Remote profiles whose display name, bio or profile fields match
+  # REMOTE_PROFILE_SPAM_PATTERN (a case-insensitive regular expression)
+  # are suspended locally. Set it to an empty string to turn the check off.
+  def self.spam_profile_pattern
+    return @spam_profile_pattern if defined?(@spam_profile_pattern)
+
+    source = ENV.fetch('REMOTE_PROFILE_SPAM_PATTERN', 't\.me/m/')
+    @spam_profile_pattern = source.present? ? Regexp.new(source, Regexp::IGNORECASE) : nil
+  rescue RegexpError => e
+    Rails.logger.error("Invalid REMOTE_PROFILE_SPAM_PATTERN, spam profile check disabled: #{e.message}")
+    @spam_profile_pattern = nil
+  end
+
   # It is the caller's responsibility to check that `json` is indeed from the origin matching `json['id']`
   def call(json, request_id: nil, only_key: false, signed_with_known_key: false, account: nil, suppress_errors: true)
     raise Error, "Actor #{json['id']} has unsupported URI scheme" if unsupported_uri_scheme?(json['id'])
@@ -213,9 +226,38 @@ class ActivityPub::ProcessAccountService < BaseService
     set_immediate_protocol_attributes!
     set_fetchable_key! unless @account.suspended? && @account.suspension_origin_local?
     set_immediate_attributes! unless @account.suspended?
+    suspend_if_spam_profile!
     set_fetchable_attributes! unless @only_key || @account.suspended?
 
     @account.save_with_optional_media!
+    record_spam_suspension! if @spam_profile_match
+  end
+
+  def suspend_if_spam_profile!
+    pattern = self.class.spam_profile_pattern
+    return if pattern.nil? || @account.suspended?
+
+    texts = [@account.display_name, @account.note] + @account.fields.flat_map { |field| [field.name, field.value] }
+    @spam_profile_match = texts.compact.lazy.filter_map { |text| text[pattern] }.first
+    return if @spam_profile_match.nil?
+
+    # Same as an automatic suspension from a domain block: local, reversible,
+    # and no deletion is scheduled
+    @account.suspended_at      = Time.now.utc
+    @account.suspension_origin = :local
+    @suspension_changed        = true
+  end
+
+  def record_spam_suspension!
+    Rails.logger.info("Suspended #{@account.acct}: profile matched REMOTE_PROFILE_SPAM_PATTERN (#{@spam_profile_match})")
+
+    representative = Account.representative
+    representative.action_logs.create!(action: 'suspend', target: @account)
+    AccountModerationNote.create!(
+      account: representative,
+      target_account: @account,
+      content: "Automatically suspended: profile matched REMOTE_PROFILE_SPAM_PATTERN (\"#{@spam_profile_match.truncate(100)}\")"
+    )
   end
 
   def set_immediate_protocol_attributes!
