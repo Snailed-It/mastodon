@@ -55,6 +55,29 @@ RSpec.describe Admin::AccountAction do
       end
     end
 
+    context 'when type is "suspend_without_deletion"' do
+      let(:type) { 'suspend_without_deletion' }
+
+      it 'suspends account without scheduling its deletion', :aggregate_failures do
+        subject
+        target_account.reload
+        expect(target_account).to be_suspended
+        expect(target_account.deletion_request).to be_nil
+        expect(target_account).to be_suspended_without_deletion
+      end
+
+      it 'logs the action as suspend_without_deletion' do
+        subject
+        expect(Admin::ActionLog.where(action: 'suspend_without_deletion', target: target_account)).to exist
+      end
+
+      it 'queues Admin::SuspensionWorker by 1' do
+        expect do
+          subject
+        end.to change { Admin::SuspensionWorker.jobs.size }.by 1
+      end
+    end
+
     context 'when type is `none`' do
       let(:type) { 'none' }
 
@@ -152,16 +175,16 @@ RSpec.describe Admin::AccountAction do
     context 'when Account.local?' do
       let(:account) { Fabricate(:account, domain: nil) }
 
-      it 'returns ["none", "disable", "sensitive", "silence", "suspend"]' do
-        expect(subject).to eq %w(none disable sensitive silence suspend)
+      it 'returns ["none", "disable", "sensitive", "silence", "suspend_without_deletion", "suspend"]' do
+        expect(subject).to eq %w(none disable sensitive silence suspend_without_deletion suspend)
       end
     end
 
     context 'with !account.local?' do
       let(:account) { Fabricate(:account, domain: 'hoge.com') }
 
-      it 'returns ["sensitive", "silence", "suspend"]' do
-        expect(subject).to eq %w(sensitive silence suspend)
+      it 'returns ["sensitive", "silence", "suspend_without_deletion", "suspend"]' do
+        expect(subject).to eq %w(sensitive silence suspend_without_deletion suspend)
       end
     end
   end
